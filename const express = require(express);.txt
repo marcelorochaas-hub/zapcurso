@@ -1,0 +1,67 @@
+const express = require("express");
+const sqlite3 = require("sqlite3").verbose();
+const path = require("path");
+
+const app = express();
+app.use(express.json());
+
+// servir frontend
+app.use(express.static("public"));
+
+// banco
+const db = new sqlite3.Database("banco.db");
+
+db.serialize(() => {
+  db.run("CREATE TABLE IF NOT EXISTS usuarios (email TEXT, senha TEXT)");
+  db.run("CREATE TABLE IF NOT EXISTS pagamentos (email TEXT)");
+});
+
+// cadastro
+app.post("/cadastro", (req, res) => {
+  const { email, senha } = req.body;
+  db.run("INSERT INTO usuarios VALUES (?, ?)", [email, senha]);
+  res.json({ status: "ok" });
+});
+
+// login
+app.post("/login", (req, res) => {
+  const { email, senha } = req.body;
+
+  db.get(
+    "SELECT * FROM usuarios WHERE email=? AND senha=?",
+    [email, senha],
+    (err, user) => {
+      if (user) {
+        db.get(
+          "SELECT * FROM pagamentos WHERE email=?",
+          [email],
+          (err, pagamento) => {
+            const acesso = pagamento ? "PRO" : "FREE";
+            res.json({ status: "ok", acesso });
+          }
+        );
+      } else {
+        res.json({ status: "erro" });
+      }
+    }
+  );
+});
+
+// pagamento
+app.post("/pagar", (req, res) => {
+  const { email } = req.body;
+  db.run("INSERT INTO pagamentos VALUES (?)", [email]);
+
+  res.json({
+    status: "ok",
+    mensagem: "Pagamento aprovado!",
+    acesso: "PRO"
+  });
+});
+
+// porta do Render
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+  console.log("Servidor rodando");
+});
